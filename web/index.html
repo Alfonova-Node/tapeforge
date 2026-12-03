@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TapeForge — Verilog → TAP-02 Workbench</title>
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#12151a; --panel2:#171b22; --line:#232a34;
+    --txt:#d7dde6; --dim:#8b95a5; --acc:#4cc2a8; --acc2:#e8b34b; --bad:#e05f5f;
+    --mono:"JetBrains Mono","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:var(--mono);font-size:13px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:baseline;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:15px;font-weight:600;letter-spacing:.5px}
+  header h1 b{color:var(--acc)}
+  header .sub{color:var(--dim);font-size:11px}
+  header .rpc{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .rpc select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);padding:4px 8px;font-family:var(--mono);font-size:11px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--bad);display:inline-block;margin-right:4px}
+  .dot.on{background:var(--acc)}
+  main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
+  .col{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+  .col:last-child{border-right:none}
+  .col h2{font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:1px;padding:8px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+  .stack{flex:1;display:flex;flex-direction:column;min-height:0}
+  textarea{flex:1;background:transparent;color:var(--txt);border:none;resize:none;padding:12px 14px;font-family:var(--mono);font-size:12.5px;line-height:1.55;outline:none;min-height:0}
+  .scroll{flex:1;overflow:auto;padding:10px 14px;min-height:0}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);font-size:11px;padding:5px 12px;cursor:pointer}
+  .btn:hover{border-color:var(--acc);color:var(--acc)}
+  .btn.primary{background:var(--acc);border-color:var(--acc);color:#06251d;font-weight:700}
+  .btn.primary:hover{filter:brightness(1.1);color:#06251d}
+  .btn:disabled{opacity:.4;cursor:default}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th,td{border:1px solid var(--line);padding:4px 8px;text-align:center}
+  th{color:var(--dim);font-weight:600;background:var(--panel2)}
+  td.sig1{color:var(--acc);font-weight:700}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}
+  .chip{border:1px solid var(--line);background:var(--panel2);padding:3px 9px;font-size:11px;color:var(--dim)}
+  .chip b{color:var(--txt)}
+  .hexline{color:var(--acc2);word-break:break-all;font-size:11px;line-height:1.6}
+  .gates{font-size:11.5px;line-height:1.7;color:var(--dim)}
+  .gates b{color:var(--txt)}
+  .gates .op{color:var(--acc)}
+  .gates .sig{color:var(--acc2)}
+  .statusline{padding:8px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);min-height:34px}
+  .statusline.ok{color:var(--acc)}
+  .statusline.bad{color:var(--bad)}
+  .examples{background:var(--panel2);color:var(--txt);border:1px solid var(--line);font-family:var(--mono);font-size:11px;padding:4px 8px;margin-left:auto}
+  .vectors{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px}
+  .vec{display:flex;gap:2px}
+  .vec input{width:34px;background:var(--panel2);border:1px solid var(--line);color:var(--acc);text-align:center;font-family:var(--mono);font-size:12px;padding:4px 2px}
+  .chainrow{display:flex;gap:8px;padding:8px 14px;flex-wrap:wrap;align-items:center}
+  .chainrow input{background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);font-size:11px;padding:5px 8px;width:300px}
+  .trace{font-size:11.5px;line-height:1.8}
+  .trace .beat{color:var(--dim)}
+  .trace .out{color:var(--acc)}
+  .trace .st{color:var(--acc2)}
+  footer{padding:6px 16px;border-top:1px solid var(--line);color:var(--dim);font-size:10.5px;display:flex;justify-content:space-between}
+  .split{flex:1;display:flex;flex-direction:column;min-height:0}
+  .split + .split{border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tape<b>Forge</b></h1>
+  <span class="sub">Verilog → TAP-02 netlist → X Layer tape-out</span>
+  <div class="rpc">
+    <span><span class="dot" id="rpcdot"></span><span id="rpclabel">fork</span></span>
+    <select id="rpc">
+      <option value="fork">anvil fork :8545</option>
+      <option value="main">X Layer mainnet</option>
+    </select>
+  </div>
+</header>
+<main>
+  <div class="col">
+    <h2>source.v
+      <button class="btn primary" id="compileBtn">compile ⌃⏎</button>
+      <select class="examples" id="examples">
+        <option value="">examples…</option>
+        <option>xor2.v</option><option>mux2.v</option><option>fa.v</option><option>counter4.v</option>
+      </select>
+    </h2>
+    <textarea id="code" spellcheck="false"></textarea>
+    <div class="meta" id="meta"></div>
+    <div class="statusline" id="status1">compile to see netlist</div>
+  </div>
+  <div class="col">
+    <div class="split">
+      <h2>netlist (TAP-02) <button class="btn" id="verifyBtn">§3 verify on-chain</button></h2>
+      <div class="scroll">
+        <div class="hexline" id="hexline">—</div>
+        <div class="gates" id="gates" style="margin-top:10px">—</div>
+      </div>
+      <div class="statusline" id="status2">—</div>
+    </div>
+    <div class="split">
+      <h2>simulation <button class="btn" id="simBtn">run</button></h2>
+      <div class="vectors" id="vectors"></div>
+      <div class="scroll"><div class="trace" id="trace">—</div></div>
+      <div class="statusline" id="status3">—</div>
+    </div>
+    <div class="split">
+      <h2>chain eval & tape-out</h2>
+      <div class="chainrow">
+        <input id="cpu" placeholder="processor address (fork CPU pre-filled)">
+        <input id="cid" placeholder="circuit id" style="width:90px">
+        <button class="btn" id="evalBtn">eval on-chain</button>
+        <button class="btn primary" id="tapeBtn">TAPE-OUT</button>
+      </div>
+      <div class="scroll"><div class="trace" id="chainout">—</div></div>
+      <div class="statusline" id="status4">—</div>
+    </div>
+  </div>
+</main>
+<footer>
+  <span>TapeForge · TAP-02 §3 well-formed · fee 0.0013 OKB</span>
+  <span id="rpcinfo"></span>
+</footer>
+<script>
+const EXAMPLES = {};
+const exReq = ["xor2.v","mux2.v","fa.v","counter4.v"];
+let CUR = null; // {netlist, info}
+
+async function loadExamples(){
+  for(const f of exReq){
+    const r = await fetch("/ex/"+f);
+    EXAMPLES[f] = await r.text();
+  }
+  document.getElementById("code").value = EXAMPLES["xor2.v"];
+  compile();
+}
+loadExamples();
+
+const $ = id => document.getElementById(id);
+function status(id, msg, cls){ const el=$(id); el.textContent=msg; el.className="statusline"+(cls?" "+cls:""); }
+
+$("compileBtn").onclick = compile;
+
+$("rpc").onchange = ()=>{
+  const fork = $("rpc").value==="fork";
+  $("rpclabel").textContent = $("rpc").value;
+  $("rpcdot").className = "dot"+(fork?" on":"");
+  $("cpu").value = fork ? "0x5817b9cd1c6bff45934f4c184734be5d95e20e5a" : "";
+  $("rpcinfo").textContent = fork ? "fork @77519091 · W16 funded" : "chainID 196 · real funds";
+};
+$("rpc").onchange();
+
+$("examples").onchange = ()=>{ const f=$("examples").value; if(f){ $("code").value=EXAMPLES[f]; compile(); } };
+
+async function compile(){
+  status("status1","compiling…");
+  const r = await fetch("/api/compile",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:$("code").value})});
+  const j = await r.json();
+  if(!j.ok){ status("status1","✗ "+j.error,"bad"); return; }
+  CUR = {netlist:j.info.netlist_hex, info:j.info};
+  const i=j.info;
+  $("meta").innerHTML =
+    `<span class="chip">nIn <b>${i.nIn}</b></span><span class="chip">nOut <b>${i.nOut}</b></span>`+
+    `<span class="chip">state <b>${i.nState||0}</b></span><span class="chip">gates <b>${i.gates.length}</b></span>`+
+    `<span class="chip">signals <b>${i.n_signals}</b></span><span class="chip">bytes <b>${i.netlist_hex.length/2}</b></span>`+
+    `<span class="chip">burn <b>${i.gates.filter(g=>g.op!=="REF").length} transistors</b></span>`;
+  $("hexline").textContent = "0x"+i.netlist_hex;
+  const names = wireNames(i);
+  $("gates").innerHTML = i.gates.map(g=>{
+    const ins = g.ins.map(s=>`<span class="sig">${names[s]??s}</span>`).join(", ");
+    const out = `<span class="sig">${names[g.out]??g.out}</span>`;
+    if(g.op==="REF") return `<b>#${g.i}</b> <span class="op">REF</span> cpu ${g.cpu.slice(0,10)}… id ${g.cid} (${ins}) → ${out}`;
+    return `<b>#${g.i}</b> <span class="op">${g.op}</span> (${ins}) → ${out}`;
+  }).join("<br>");
+  status("status1",`✓ compiled — ${i.gates.length} gates, ${i.netlist_hex.length/2} bytes, well-formed`,"ok");
+  buildVectors(i);
+}
+$("code").addEventListener("keydown",e=>{ if((e.ctrlKey||e.metaKey)&&e.key==="Enter") compile(); });
+
+function wireNames(i){
+  const names=["0","1"];
+  const nIn=i.nIn, g=i.gates;
+  // inputs occupy signals 2..2+nIn-1; gates follow
+  for(let k=0;k<nIn;k++) names.push("in"+k);
+  g.forEach((gg,idx)=>names.push(gg.op.toLowerCase()+idx));
+  return names;
+}
+
+function buildVectors(i){
+  const v=$("vectors"); v.innerHTML="";
+  const nIn=i.nIn;
+  const nVec = nIn<=4 ? (1<<nIn) : 4;
+  for(let k=0;k<nVec;k++){
+    const div=document.createElement("div"); div.className="vec";
+    for(let b=0;b<nIn;b++){
+      const inp=document.createElement("input"); inp.maxLength=1;
+      inp.value = nIn<=4 ? ((k>>b)&1) : 0;
+      inp.oninput=()=>{ inp.value=inp.value.replace(/[^01]/g,"").slice(-1); };
+      div.appendChild(inp);
+    }
+    v.appendChild(div);
+  }
+}
+
+$("verifyBtn").onclick = async ()=>{
+  if(!CUR) return status("status2","compile first","bad");
+  status("status2","eth_call tapeout() …");
+  const r=await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({netlist:CUR.netlist,info:CUR.info,rpc:$("rpc").value,cpu:$("cpu").value||undefined})});
+  const j=await r.json();
+  status("status2", j.ok ? (j.wellformed?"✓ §3 + fee PASS — tapeout() would succeed":"✗ "+j.detail) : "✗ "+j.error, j.ok&&j.wellformed?"ok":"bad");
+};
+
+$("simBtn").onclick = async ()=>{
+  if(!CUR) return status("status3","compile first","bad");
+  const vecs=[...document.querySelectorAll(".vec")].map(d=>[...d.querySelectorAll("input")].map(x=>+x.value||0));
+  const r=await fetch("/api/sim",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({netlist:CUR.netlist,info:CUR.info,vectors:vecs})});
+  const j=await r.json();
+  if(!j.ok) return status("status3","✗ "+j.error,"bad");
+  $("trace").innerHTML = j.trace.map((t,k)=>
+    `<div class="beat">beat ${k}: in=[${t.inputs.join(",")}] → <span class="out">out=[${t.outputs.join(",")}]</span> <span class="st">state=[${t.newState.join(",")}]</span></div>`
+  ).join("");
+  status("status3",`✓ ${j.trace.length} beats simulated (${j.nState} state bits)`,"ok");
+};
+
+$("evalBtn").onclick = async ()=>{
+  if(!$("cpu").value) return status("status4","set processor address","bad");
+  const vecs=[...document.querySelectorAll(".vec")].map(d=>[...d.querySelectorAll("input")].map(x=>+x.value||0));
+  if(!vecs.length) return status("status4","no vectors","bad");
+  const results=[];
+  for(const v of vecs){
+    const r=await fetch("/api/eval",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({rpc:$("rpc").value,cpu:$("cpu").value,id:$("cid").value||1,inputs:v})});
+    const j=await r.json();
+    results.push(j.ok?`in=[${v}] → <span class="out">[${j.output.join(",")}]</span>`:`✗ ${j.error}`);
+  }
+  $("chainout").innerHTML=results.join("<br>");
+  status("status4","✓ on-chain eval done","ok");
+};
+
+$("tapeBtn").onclick = async ()=>{
+  if(!CUR) return status("status4","compile first","bad");
+  if($("rpc").value!=="fork") return status("status4","restricted to fork in this build","bad");
+  status("status4","sending tapeout() tx on fork (0.0013 OKB fee)…");
+  const r=await fetch("/api/tapeout",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({netlist:CUR.netlist,info:CUR.info,rpc:"fork"})});
+  const j=await r.json();
+  if(j.ok){ status("status4","✓ TAPE-OUT SUCCESS — circuit NFT minted","ok"); $("chainout").innerHTML="taped out ✓<br>"+$("chainout").innerHTML; }
+  else status("status4","✗ "+(j.error||j.out),"bad");
+};
+</script>
+</body>
+</html>
