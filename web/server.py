@@ -6,6 +6,11 @@ Endpoints:
   POST /api/verify   {netlist,info,rpc}  -> on-chain tapeout() eth_call well-formedness check
   POST /api/eval     {rpc,cpu,id,inputs} -> on-chain eval
   POST /api/tapeout  {netlist,info}      -> real tx on fork (fork-only)
+  POST /api/deweb/status {rpc,cpu,id}    -> container/opened/paid/paths (TAP-10 access layer)
+  POST /api/deweb/open   {rpc,cpu,id}    -> open container (fork-only, 0.08 OKB fee)
+  POST /api/deweb/publish{rpc,cpu,id}    -> putFile index.html for current circuit (fork-only)
+  POST /api/deweb/view   {rpc,cpu,id}    -> fileInfo+read+sha256 verify, return html
+  POST /api/deweb/send   {rpc,cpu,id,to,subject,body} -> TapeSend public message (fork-only)
 """
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tapeforge import tap02_reference as R  # noqa: E402
+from tapeforge import deweb as DW  # noqa: E402
 from tapeforge.verilog import parse  # noqa: E402
 from tapeforge.synth import synthesize  # noqa: E402
 
@@ -153,6 +159,49 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"ok": True, "output": list(bytes.fromhex(h[128:128 + 2 * ln]))})
                 else:
                     self._json({"ok": False, "error": res.get("error", {}).get("message", "revert")})
+            elif self.path == "/api/deweb/status":
+                url = RPC_FORK if req.get("rpc", "fork") == "fork" else DW.MAIN
+                self._json({"ok": True, **DW.resolve(url, 196, req["cpu"], int(req["id"]))})
+            elif self.path == "/api/deweb/open":
+                if req.get("rpc", "fork") != "fork":
+                    self._json({"ok": False, "error": "deweb writes are fork-only in this build"}, 400)
+                    return
+                r = DW._send(RPC_FORK, DW._key(), DW.CONTRACTS[196]["opener"],
+                             "open(address,uint256)", req["cpu"], int(req["id"]), value="0.08ether")
+                self._json(r)
+            elif self.path == "/api/deweb/publish":
+                if req.get("rpc", "fork") != "fork":
+                    self._json({"ok": False, "error": "deweb writes are fork-only in this build"}, 400)
+                    return
+                net = bytes.fromhex(req["netlist"])
+                info = req["info"]
+                st = DW.resolve(RPC_FORK, 196, req["cpu"], int(req["id"]))
+                if not st["opened"]:
+                    DW._send(RPC_FORK, DW._key(), DW.CONTRACTS[196]["opener"],
+                             "open(address,uint256)", req["cpu"], int(req["id"]), value="0.08ether")
+                    st = DW.resolve(RPC_FORK, 196, req["cpu"], int(req["id"]))
+                ct, html = DW.build_site(info, net.hex(), req.get("truth"))
+                r = DW.publish(RPC_FORK, DW._key(), 196, st["container"], "index.html", ct,
+                               html.encode())
+                r["container"] = st["container"]
+                r["bytes"] = len(html.encode())
+                self._json(r)
+            elif self.path == "/api/deweb/view":
+                url = RPC_FORK if req.get("rpc", "fork") == "fork" else DW.MAIN
+                st = DW.resolve(url, 196, req["cpu"], int(req["id"]))
+                if not st.get("opened"):
+                    self._json({"ok": False, "error": "container not opened"})
+                    return
+                r = DW.read(url, 196, st["container"], req.get("path", "index.html"))
+                self._json(r)
+            elif self.path == "/api/deweb/send":
+                if req.get("rpc", "fork") != "fork":
+                    self._json({"ok": False, "error": "deweb writes are fork-only in this build"}, 400)
+                    return
+                r = DW.tapesend(RPC_FORK, DW._key(), 196, req["cpu"], int(req["id"]),
+                                req["to"], req.get("subject", "TapeForge"),
+                                req.get("body", ""))
+                self._json(r)
             elif self.path == "/api/tapeout":
                 if req.get("rpc", "fork") != "fork":
                     self._json({"ok": False, "error": "tapeout tx restricted to fork in this build"}, 400)

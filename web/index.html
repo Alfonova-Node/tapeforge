@@ -113,10 +113,22 @@
       <div class="scroll"><div class="trace" id="chainout">—</div></div>
       <div class="statusline" id="status4">—</div>
     </div>
+    <div class="split">
+      <h2>deweb / tapesend <span class="chip" id="dewebchip">TAP-10 access + messaging</span></h2>
+      <div class="chainrow">
+        <button class="btn" id="dwStatusBtn">status</button>
+        <button class="btn" id="dwOpenBtn">open container (0.08 OKB)</button>
+        <button class="btn" id="dwPublishBtn">publish site</button>
+        <button class="btn" id="dwViewBtn">view site</button>
+        <button class="btn" id="dwSendBtn">tape-send announce</button>
+      </div>
+      <div class="scroll"><div class="trace" id="dewebout">—</div></div>
+      <div class="statusline" id="status5">—</div>
+    </div>
   </div>
 </main>
 <footer>
-  <span>TapeForge · TAP-02 §3 well-formed · fee 0.0013 OKB</span>
+  <span>TapeForge · TAP-02 §3 well-formed · fee 0.0013 OKB · DeWEB/TapeSend ready</span>
   <span id="rpcinfo"></span>
 </footer>
 <script>
@@ -246,6 +258,68 @@ $("tapeBtn").onclick = async ()=>{
   const j=await r.json();
   if(j.ok){ status("status4","✓ TAPE-OUT SUCCESS — circuit NFT minted","ok"); $("chainout").innerHTML="taped out ✓<br>"+$("chainout").innerHTML; }
   else status("status4","✗ "+(j.error||j.out),"bad");
+};
+
+// ── DeWEB / TapeSend ─────────────────────────────────────────────────────────
+let SIMTRACE = null;
+const _oldSim = $("simBtn").onclick;
+$("simBtn").onclick = async ()=>{
+  await _oldSim();
+  // capture last trace for site truth table
+  const r=await fetch("/api/sim",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({netlist:CUR.netlist,info:CUR.info,
+      vectors:[...document.querySelectorAll(".vec")].map(d=>[...d.querySelectorAll("input")].map(x=>+x.value||0))})});
+  SIMTRACE = (await r.json()).trace;
+};
+const TEAM_CONTAINER = "0xE2E5FfD861C8a0b50Ce21A7bcbDD6Bb5aaC250aB";
+function dwBody(){ return {rpc:$("rpc").value,cpu:$("cpu").value,id:$("cid").value||1}; }
+async function dwCall(ep, extra, st){
+  const r=await fetch("/api/deweb/"+ep,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({...dwBody(),...extra})});
+  return await r.json();
+}
+function dwOut(html){ $("dewebout").innerHTML = html+"<br>"+$("dewebout").innerHTML; }
+
+$("dwStatusBtn").onclick = async ()=>{
+  status("status5","resolving container…");
+  const j=await dwCall("status");
+  if(!j.ok) return status("status5","✗ "+j.error,"bad");
+  dwOut(`container <b>${j.container}</b> · opened <b>${j.opened}</b> · paid <b>${j.paid}</b> · paths [${(j.paths||[]).join(", ")}]`);
+  status("status5", j.opened?"✓ container opened":"container not opened yet (0.08 OKB)", j.opened?"ok":"");
+};
+$("dwOpenBtn").onclick = async ()=>{
+  if($("rpc").value!=="fork") return status("status5","fork only in this build","bad");
+  status("status5","opening container (0.08 OKB fee)…");
+  const j=await dwCall("open");
+  status("status5", j.ok?"✓ container opened":"✗ "+(j.error||j.out), j.ok?"ok":"bad");
+  $("dwStatusBtn").onclick();
+};
+$("dwPublishBtn").onclick = async ()=>{
+  if(!CUR) return status("status5","compile first","bad");
+  if($("rpc").value!=="fork") return status("status5","fork only in this build","bad");
+  status("status5","putFile index.html…");
+  const truth=(SIMTRACE||[]).map(t=>({inputs:t.inputs,outputs:t.outputs}));
+  const j=await dwCall("publish",{netlist:CUR.netlist,info:CUR.info,truth});
+  if(!j.ok) return status("status5","✗ "+(j.error||j.out),"bad");
+  dwOut(`published <b>${j.bytes} bytes</b> → ${j.container} /index.html · tx ${j.tx}`);
+  status("status5","✓ site published on DeWEB","ok");
+};
+$("dwViewBtn").onclick = async ()=>{
+  status("status5","fileInfo + read + sha256 verify…");
+  const j=await dwCall("view");
+  if(!j.ok) return status("status5","✗ "+(j.error||"file not found"),"bad");
+  const w=window.open("","_blank");
+  if(w){ w.document.write(j.content); w.document.close(); }
+  dwOut(`read back <b>${j.size} bytes</b> · sha256 ${j.shaOk?"<b>OK</b>":"<b>MISMATCH</b>"} · ${j.contentType}`);
+  status("status5", j.shaOk?"✓ site verified (sha256 match)":"✗ sha mismatch!", j.shaOk?"ok":"bad");
+};
+$("dwSendBtn").onclick = async ()=>{
+  if($("rpc").value!=="fork") return status("status5","fork only in this build","bad");
+  status("status5","hub.send public message…");
+  const j=await dwCall("send",{to:TEAM_CONTAINER,
+    subject:"TapeForge site live",
+    body:"Compiled circuit published via TapeForge (DeWEB)."});
+  status("status5", j.ok?"✓ TapeSend message sent":"✗ "+(j.error||j.out), j.ok?"ok":"bad");
 };
 </script>
 </body>
