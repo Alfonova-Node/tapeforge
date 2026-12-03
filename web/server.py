@@ -16,9 +16,8 @@ import sys
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-sys.path.insert(0, "/root/tapeout-hack/tapeforge")
-sys.path.insert(0, "/root/tapeout-hack/TAPs/assets/tap-02")
-import reference as R  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tapeforge import tap02_reference as R  # noqa: E402
 from tapeforge.verilog import parse  # noqa: E402
 from tapeforge.synth import synthesize  # noqa: E402
 

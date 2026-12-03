@@ -12,9 +12,7 @@ import sys
 
 from .verilog import parse
 from .synth import synthesize
-
-sys.path.insert(0, "/root/tapeout-hack/TAPs/assets/tap-02")
-import reference as R  # noqa: E402
+from . import tap02_reference as R  # vendored official reference model
 
 
 def compile_module(path: str):

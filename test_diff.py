@@ -5,12 +5,12 @@ then exhaustive input sweep must match the expected Verilog behaviour.
 Sequential examples are stepped beat-by-beat.
 """
 import itertools
+import os
 import sys
 
-sys.path.insert(0, "/root/tapeout-hack/TAPs/assets/tap-02")
-sys.path.insert(0, "/root/tapeout-hack/tapeforge")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import reference as R
+from tapeforge import tap02_reference as R
 from tapeforge.cli import compile_module, beat
 
 
